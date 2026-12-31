@@ -7,18 +7,14 @@
 
 import { NextResponse } from 'next/server'
 import { listAriaDailyInsights } from '@/lib/aria-daily'
+import { requireAriaApiSecret } from '@/lib/request-auth'
 
 export const revalidate = 0
 
 export async function GET(req: Request) {
-  // Bearer認証（ARIA_API_SECRETをVercel環境変数に設定）
-  const secret = process.env.ARIA_API_SECRET
-  if (secret) {
-    const auth = req.headers.get('authorization') ?? ''
-    if (auth !== `Bearer ${secret}`) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-  }
+  // Bearer認証（ARIA_API_SECRETをVercel環境変数に設定）。未設定時は拒否する。
+  const denied = requireAriaApiSecret(req)
+  if (denied) return denied
 
   const { searchParams } = new URL(req.url)
   const dateParam = searchParams.get('date') // YYYY-MM-DD、省略時は当日JST

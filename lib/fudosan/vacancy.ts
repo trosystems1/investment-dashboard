@@ -23,12 +23,17 @@ export type BuildingVacancy = {
 
 const MODEL = process.env.FUDOSAN_VACANCY_MODEL ?? 'claude-haiku-4-5-20251001';
 
+function clip(value: string | number | null | undefined, max: number): string {
+  if (value == null) return '';
+  return String(value).slice(0, max);
+}
+
 function buildPrompt(p: Property): string {
   const lines = [
-    `建物名: ${p.name ?? '不明'}`,
-    `所在地: ${[p.city, p.address].filter(Boolean).join(' ') || '不明'}`,
-    `最寄駅: ${p.line ?? ''} ${p.station ?? ''}${p.walk_min ? ` 徒歩${p.walk_min}分` : ''}`,
-    `築年月: ${p.built_ym ?? '不明'}`,
+    `建物名: ${clip(p.name, 200) || '不明'}`,
+    `所在地: ${[clip(p.city, 80), clip(p.address, 200)].filter(Boolean).join(' ') || '不明'}`,
+    `最寄駅: ${clip(p.line, 80)} ${clip(p.station, 80)}${p.walk_min ? ` 徒歩${clip(p.walk_min, 8)}分` : ''}`,
+    `築年月: ${clip(p.built_ym, 32) || '不明'}`,
     `総戸数（マイソク記載）: ${p.total_units ?? '不明'}`,
   ];
   return `次の分譲マンションについて、いま賃貸募集中の部屋が何室あるかをWeb検索で調べてください。

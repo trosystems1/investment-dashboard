@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidateTag } from 'next/cache'
 import { loadAreaAdjusted } from '@/lib/fudosan/area-adjusted'
 import { sb } from '@/lib/fudosan/supabase'
+import { requireFudosanIngestSecret } from '@/lib/request-auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -15,10 +16,8 @@ export const dynamic = 'force-dynamic'
  * ?q=旗の台 でエリア名の部分一致に絞る。
  */
 export async function GET(req: NextRequest) {
-  const secret = req.headers.get('x-ingest-secret')
-  if (!secret || secret !== process.env.FUDOSAN_INGEST_SECRET) {
-    return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
-  }
+  const denied = requireFudosanIngestSecret(req)
+  if (denied) return denied
 
   if (req.nextUrl.searchParams.get('refresh') === '1') revalidateTag('fudosan-area-adjusted')
 

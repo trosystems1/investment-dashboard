@@ -3,6 +3,7 @@ import { Redis } from '@upstash/redis';
 import { sendLINE } from '@/lib/line';
 import { buildSignalsFromHistory, dateJST } from '@/lib/signal-run';
 import { saveAnalystComment } from '@/lib/analyst-comments';
+import { requireCronAuth } from '@/lib/request-auth';
 
 const redis = Redis.fromEnv();
 
@@ -35,12 +36,13 @@ async function fetchCompanyName(ticker: string): Promise<string | null> {
   return data.data?.[0]?.CoName ?? data.master?.[0]?.CoName ?? null;
 }
 
+const MAX_RULES_FOR_AI = 30;
+const MAX_RULE_CHARS_FOR_AI = 1000;
+const MAX_RULES_TEXT_CHARS = 8000;
+
 export async function GET(req: Request) {
-  const authHeader = req.headers.get('authorization');
-  const cronHeader = req.headers.get('x-vercel-cron');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && cronHeader !== '1') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = requireCronAuth(req);
+  if (denied) return denied;
 
   const [rules, savedTickers] = await Promise.all([
     redis.get<string[]>('signal:rules'),
@@ -50,7 +52,12 @@ export async function GET(req: Request) {
   const prompt = !rules || rules.length === 0
     ? await redis.get<string>('signal:prompt')
     : null;
-  const activeRules = (rules && rules.length > 0) ? rules : (prompt ? [prompt] : []);
+  const rawRules = (rules && rules.length > 0) ? rules : (prompt ? [prompt] : []);
+  const activeRules = rawRules
+    .filter((rule): rule is string => typeof rule === 'string')
+    .map(rule => rule.trim().slice(0, MAX_RULE_CHARS_FOR_AI))
+    .filter(Boolean)
+    .slice(0, MAX_RULES_FOR_AI);
 
   if (activeRules.length === 0) {
     return NextResponse.json({ skipped: 'No signal rules configured' });
@@ -81,7 +88,7 @@ export async function GET(req: Request) {
       date: b.date, close: b.close, volume: b.volume,
     }));
 
-    const rulesText = activeRules.map((r, i) => `${i + 1}. ${r}`).join('\n');
+    const rulesText = activeRules.map((r, i) => `${i + 1}. ${r}`).join('\n').slice(0, MAX_RULES_TEXT_CHARS);
 
     const userMessage = `
 以下は ${ticker}（${companyName}）の直近の株価データ（日次）です。

@@ -4,6 +4,7 @@ import { loadMarketContext } from '@/lib/fudosan/market'
 import { CRITERIA_VERSION } from '@/lib/fudosan/criteria'
 import { sb } from '@/lib/fudosan/supabase'
 import { lookupBuildingVacancy } from '@/lib/fudosan/vacancy'
+import { readJsonWithLimit, requireFudosanIngestSecret } from '@/lib/request-auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -15,13 +16,22 @@ function dedupeKey(p: Property, fileId?: string): string {
   return parts.replace(/\s+/g, '') || `file:${fileId ?? Math.random()}`
 }
 
-export async function POST(req: NextRequest) {
-  const secret = req.headers.get('x-ingest-secret')
-  if (!secret || secret !== process.env.FUDOSAN_INGEST_SECRET) {
-    return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
-  }
+const MAX_BODY_BYTES = 256 * 1024
+const MAX_RAW_TEXT_CHARS = 100_000
 
-  let body: {
+export async function POST(req: NextRequest) {
+  const denied = requireFudosanIngestSecret(req)
+  if (denied) return denied
+
+  const parsed = await readJsonWithLimit(req, MAX_BODY_BYTES)
+  if (!parsed.ok) {
+    const status = parsed.response.status
+    return NextResponse.json(
+      { ok: false, error: status === 413 ? 'payload too large' : 'invalid json' },
+      { status },
+    )
+  }
+  const body = (parsed.value ?? {}) as {
     source?: string
     file_id?: string
     file_name?: string
@@ -31,10 +41,8 @@ export async function POST(req: NextRequest) {
     property?: Property
     equity_man?: number
   }
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ ok: false, error: 'invalid json' }, { status: 400 })
+  if (typeof body.raw_text === 'string' && body.raw_text.length > MAX_RAW_TEXT_CHARS) {
+    return NextResponse.json({ ok: false, error: 'raw_text too large' }, { status: 413 })
   }
 
   const p = body.property ?? {}

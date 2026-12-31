@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server'
 import { collectBenchmarkInsights } from '@/lib/aria-benchmark'
 import { saveBenchmarkInsights, dateJST } from '@/lib/aria-hub'
+import { requireCronAuth } from '@/lib/request-auth'
 
 export const maxDuration = 60
 
 export async function GET(req: Request) {
   // Vercel Cron は Authorization: Bearer <CRON_SECRET> を自動付与する。
   // x-vercel-cron ヘッダーは外部から偽装できるため認証には使わない。
-  const authHeader = req.headers.get('authorization')
-  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const denied = requireCronAuth(req)
+  if (denied) return denied
 
   try {
     const { insights, errors } = await collectBenchmarkInsights()

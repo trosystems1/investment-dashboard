@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sb } from '@/lib/fudosan/supabase'
+import { requireCronAuth } from '@/lib/request-auth'
 
 // 国土交通省「不動産情報ライブラリ」XIT001 から城南4区の成約価格を取り込む。
 // 毎月1日 03:00 UTC（vercel.json）。キーは https://www.reinfolib.mlit.go.jp/api/request/
@@ -74,11 +75,8 @@ const median = (a: number[]) => {
 }
 
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get('authorization')
-  const cronHeader = req.headers.get('x-vercel-cron')
-  if (process.env.CRON_SECRET && auth !== `Bearer ${process.env.CRON_SECRET}` && cronHeader !== '1') {
-    return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
-  }
+  const denied = requireCronAuth(req)
+  if (denied) return denied
   if (!KEY) return NextResponse.json({ ok: false, error: 'REINFOLIB_API_KEY not set' }, { status: 500 })
 
   const sp = new URL(req.url).searchParams

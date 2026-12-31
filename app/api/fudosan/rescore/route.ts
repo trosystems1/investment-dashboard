@@ -4,6 +4,7 @@ import { loadMarketContext } from '@/lib/fudosan/market'
 import { CRITERIA_VERSION } from '@/lib/fudosan/criteria'
 import { sb } from '@/lib/fudosan/supabase'
 import { lookupBuildingVacancy } from '@/lib/fudosan/vacancy'
+import { requireFudosanIngestSecret } from '@/lib/request-auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -37,10 +38,8 @@ type Row = {
 }
 
 export async function POST(req: NextRequest) {
-  const secret = req.headers.get('x-ingest-secret')
-  if (!secret || secret !== process.env.FUDOSAN_INGEST_SECRET) {
-    return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
-  }
+  const denied = requireFudosanIngestSecret(req)
+  if (denied) return denied
 
   const limit = Number(req.nextUrl.searchParams.get('limit') ?? 200)
   const offset = Number(req.nextUrl.searchParams.get('offset') ?? 0)
