@@ -55,11 +55,12 @@ export default function EditorialPage() {
     if (!comment.trim()) return
     setSubmitting(true)
     try {
-      await fetch('/api/aria/daily-input', {
+      const res = await fetch('/api/aria/daily-input', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: comment.trim(), source: 'dashboard' }),
       })
+      if (!res.ok) return
       setComment('')
       loadAll()
     } finally {

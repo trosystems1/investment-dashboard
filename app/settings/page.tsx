@@ -203,12 +203,13 @@ export default function SettingsPage() {
 
   const saveRules = async () => {
     setRulesSaving(true)
-    await fetch('/api/settings/signal', {
+    const res = await fetch('/api/settings/signal', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rules }),
     })
     setRulesSaving(false)
+    if (!res.ok) return
     setRulesSaved(true)
     setTimeout(() => setRulesSaved(false), 2000)
   }

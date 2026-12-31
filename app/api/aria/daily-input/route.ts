@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server'
 import { saveDailyRequest, listDailyRequests, dateJST } from '@/lib/aria-hub'
 import { readJsonWithLimit, requireSessionOrAriaHubSecret } from '@/lib/request-auth'
 
-const MAX_BODY_BYTES = 8 * 1024
 const MAX_CONTENT_CHARS = 4000
+/** 4000 Japanese chars can be up to 16KB in UTF-8, plus JSON wrapping. */
+const MAX_BODY_BYTES = 32 * 1024
 const MAX_SOURCE_CHARS = 64
 
 // GET: 直近のリクエスト一覧を取得（n8n・ダッシュボードページ両方から利用）

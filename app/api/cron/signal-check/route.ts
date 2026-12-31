@@ -4,6 +4,11 @@ import { sendLINE } from '@/lib/line';
 import { buildSignalsFromHistory, dateJST } from '@/lib/signal-run';
 import { saveAnalystComment } from '@/lib/analyst-comments';
 import { requireCronAuth } from '@/lib/request-auth';
+import {
+  MAX_SIGNAL_RULE_CHARS,
+  MAX_SIGNAL_RULES,
+  MAX_SIGNAL_EVAL_TEXT_CHARS,
+} from '@/lib/signal-limits';
 
 const redis = Redis.fromEnv();
 
@@ -36,10 +41,6 @@ async function fetchCompanyName(ticker: string): Promise<string | null> {
   return data.data?.[0]?.CoName ?? data.master?.[0]?.CoName ?? null;
 }
 
-const MAX_RULES_FOR_AI = 30;
-const MAX_RULE_CHARS_FOR_AI = 1000;
-const MAX_RULES_TEXT_CHARS = 8000;
-
 export async function GET(req: Request) {
   const denied = requireCronAuth(req);
   if (denied) return denied;
@@ -55,12 +56,22 @@ export async function GET(req: Request) {
   const rawRules = (rules && rules.length > 0) ? rules : (prompt ? [prompt] : []);
   const activeRules = rawRules
     .filter((rule): rule is string => typeof rule === 'string')
-    .map(rule => rule.trim().slice(0, MAX_RULE_CHARS_FOR_AI))
-    .filter(Boolean)
-    .slice(0, MAX_RULES_FOR_AI);
+    .map(rule => rule.trim())
+    .filter(Boolean);
+  if (
+    activeRules.length > MAX_SIGNAL_RULES ||
+    activeRules.some(rule => rule.length > MAX_SIGNAL_RULE_CHARS)
+  ) {
+    console.error('[signal-check] stored rules exceed configured limits; evaluating saved text without truncation');
+  }
 
   if (activeRules.length === 0) {
     return NextResponse.json({ skipped: 'No signal rules configured' });
+  }
+
+  const rulesText = activeRules.map((r, i) => `${i + 1}. ${r}`).join('\n');
+  if (rulesText.length > MAX_SIGNAL_EVAL_TEXT_CHARS) {
+    return NextResponse.json({ error: 'Signal rules exceed evaluation limit' }, { status: 500 });
   }
 
   const tickers = (savedTickers && savedTickers.length > 0) ? savedTickers : DEFAULT_TICKERS;
@@ -87,8 +98,6 @@ export async function GET(req: Request) {
     const recentBars = bars.slice(-25).map(b => ({
       date: b.date, close: b.close, volume: b.volume,
     }));
-
-    const rulesText = activeRules.map((r, i) => `${i + 1}. ${r}`).join('\n').slice(0, MAX_RULES_TEXT_CHARS);
 
     const userMessage = `
 以下は ${ticker}（${companyName}）の直近の株価データ（日次）です。
