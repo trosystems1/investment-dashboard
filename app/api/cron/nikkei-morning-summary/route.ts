@@ -6,15 +6,13 @@ import {
   toSummaryRecord,
 } from '@/lib/nikkei-morning-summary'
 import { saveAnalystComment } from '@/lib/analyst-comments'
+import { requireCronAuth } from '@/lib/request-auth'
 
 export const maxDuration = 60
 
 export async function GET(req: Request) {
-  const authHeader = req.headers.get('authorization')
-  const cronHeader = req.headers.get('x-vercel-cron')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && cronHeader !== '1') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const denied = requireCronAuth(req)
+  if (denied) return denied
 
   try {
     const market = await fetchMorningMarketData()

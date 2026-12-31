@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server'
 import { buildFacts, fetchAriaDailyData, saveAriaDailyInsight, toAriaDailyRecord } from '@/lib/aria-daily'
+import { requireCronAuth } from '@/lib/request-auth'
 
 export const maxDuration = 60
 
 export async function GET(req: Request) {
-  const authHeader = req.headers.get('authorization')
-  const cronHeader = req.headers.get('x-vercel-cron')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && cronHeader !== '1') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const denied = requireCronAuth(req)
+  if (denied) return denied
 
   try {
     const data = await fetchAriaDailyData()

@@ -3,6 +3,12 @@ import { Redis } from '@upstash/redis';
 import { sendLINE } from '@/lib/line';
 import { buildSignalsFromHistory, dateJST } from '@/lib/signal-run';
 import { saveAnalystComment } from '@/lib/analyst-comments';
+import { requireCronAuth } from '@/lib/request-auth';
+import {
+  MAX_SIGNAL_RULE_CHARS,
+  MAX_SIGNAL_RULES,
+  MAX_SIGNAL_EVAL_TEXT_CHARS,
+} from '@/lib/signal-limits';
 
 const redis = Redis.fromEnv();
 
@@ -36,11 +42,8 @@ async function fetchCompanyName(ticker: string): Promise<string | null> {
 }
 
 export async function GET(req: Request) {
-  const authHeader = req.headers.get('authorization');
-  const cronHeader = req.headers.get('x-vercel-cron');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && cronHeader !== '1') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = requireCronAuth(req);
+  if (denied) return denied;
 
   const [rules, savedTickers] = await Promise.all([
     redis.get<string[]>('signal:rules'),
@@ -50,10 +53,25 @@ export async function GET(req: Request) {
   const prompt = !rules || rules.length === 0
     ? await redis.get<string>('signal:prompt')
     : null;
-  const activeRules = (rules && rules.length > 0) ? rules : (prompt ? [prompt] : []);
+  const rawRules = (rules && rules.length > 0) ? rules : (prompt ? [prompt] : []);
+  const activeRules = rawRules
+    .filter((rule): rule is string => typeof rule === 'string')
+    .map(rule => rule.trim())
+    .filter(Boolean);
+  if (
+    activeRules.length > MAX_SIGNAL_RULES ||
+    activeRules.some(rule => rule.length > MAX_SIGNAL_RULE_CHARS)
+  ) {
+    console.error('[signal-check] stored rules exceed configured limits; evaluating saved text without truncation');
+  }
 
   if (activeRules.length === 0) {
     return NextResponse.json({ skipped: 'No signal rules configured' });
+  }
+
+  const rulesText = activeRules.map((r, i) => `${i + 1}. ${r}`).join('\n');
+  if (rulesText.length > MAX_SIGNAL_EVAL_TEXT_CHARS) {
+    return NextResponse.json({ error: 'Signal rules exceed evaluation limit' }, { status: 500 });
   }
 
   const tickers = (savedTickers && savedTickers.length > 0) ? savedTickers : DEFAULT_TICKERS;
@@ -80,8 +98,6 @@ export async function GET(req: Request) {
     const recentBars = bars.slice(-25).map(b => ({
       date: b.date, close: b.close, volume: b.volume,
     }));
-
-    const rulesText = activeRules.map((r, i) => `${i + 1}. ${r}`).join('\n');
 
     const userMessage = `
 以下は ${ticker}（${companyName}）の直近の株価データ（日次）です。

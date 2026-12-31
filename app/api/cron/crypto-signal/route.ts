@@ -19,6 +19,7 @@ import {
 } from '@/lib/crypto-signal-store'
 import { sendLINE } from '@/lib/line'
 import { saveAnalystComment, commentDateJST } from '@/lib/analyst-comments'
+import { requireCronAuth } from '@/lib/request-auth'
 
 export const maxDuration = 60
 
@@ -34,11 +35,8 @@ function formatJST(iso: string): string {
 }
 
 export async function GET(req: Request) {
-  const authHeader = req.headers.get('authorization')
-  const cronHeader = req.headers.get('x-vercel-cron')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && cronHeader !== '1') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const denied = requireCronAuth(req)
+  if (denied) return denied
 
   const settings = await getCryptoSettings()
   if (!settings.enabled) {

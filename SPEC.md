@@ -21,7 +21,10 @@
 | `JQUANTS_API_KEY` | J-Quants API認証 (x-api-keyヘッダー) | Production only |
 | `KV_REST_API_URL` | Upstash Redis URL | Production |
 | `KV_REST_API_TOKEN` | Upstash Redis Token | Production |
-| `CRON_SECRET` | Cronジョブ認証（現在: apex2026） | Production |
+| `CRON_SECRET` | Cronジョブ認証。値はリポジトリに書かない | Production |
+| `ARIA_API_SECRET` | `/api/aria/market-data` の Bearer 認証 | Production |
+| `ARIA_HUB_SECRET` | `/api/aria/daily-input` と `/api/aria/benchmark-insights` の機械呼び出し用 | Production |
+| `FUDOSAN_INGEST_SECRET` | 不動産 ingest / rescore / area-index の `x-ingest-secret` | Production |
 
 ## J-Quants API 重要事項
 - 認証: `x-api-key` ヘッダー（Bearer不要）
@@ -81,7 +84,7 @@
 ## 既知の問題・注意点
 - J-Quantsレート制限: 429エラーが発生することがある → リトライ処理で対応予定
 - Vercel Hobbyの10秒制限: 1,564銘柄の株価一括取得はタイムアウトの可能性あり
-- CRON_SECRETはSensitiveのため値の確認不可（現在: apex2026）
+- CRON_SECRETはSensitiveのため値の確認不可。リポジトリやログに値を書かない
 
 ## 今後の開発予定
 - [ ] スクリーナーCronのリトライ処理追加

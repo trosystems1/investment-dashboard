@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Redis } from '@upstash/redis'
+import { requireCronAuth } from '@/lib/request-auth'
 
 const redis = new Redis({
   url: process.env.KV_REST_API_URL!,
@@ -58,10 +59,8 @@ const round2 = (v: number | null | undefined) =>
   v == null ? null : Math.round(v * 100) / 100
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const denied = requireCronAuth(req)
+  if (denied) return denied
 
   const apiKey = process.env.JQUANTS_API_KEY!
 
